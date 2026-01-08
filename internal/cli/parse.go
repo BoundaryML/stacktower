@@ -37,12 +37,13 @@ var languages = []*deps.Language{
 // parseOpts holds the command-line flags for the parse command.
 // These options control dependency resolution depth, caching, and metadata enrichment.
 type parseOpts struct {
-	maxDepth int    // maximum dependency tree depth
-	maxNodes int    // maximum total nodes to fetch
-	enrich   bool   // whether to fetch GitHub metadata
-	refresh  bool   // bypass HTTP cache
-	output   string // output file path (stdout if empty)
-	name     string // override project name for manifest parsing
+	maxDepth       int    // maximum dependency tree depth
+	maxNodes       int    // maximum total nodes to fetch
+	enrich         bool   // whether to fetch GitHub metadata
+	refresh        bool   // bypass HTTP cache
+	output         string // output file path (stdout if empty)
+	name           string // override project name for manifest parsing
+	includeDevDeps bool   // include dev/build dependencies
 }
 
 // resolveOptions converts parseOpts into deps.Options for the resolver.
@@ -61,6 +62,7 @@ func (o *parseOpts) resolveOptions(ctx context.Context) deps.Options {
 		CacheTTL:          deps.DefaultCacheTTL,
 		MetadataProviders: providers,
 		Logger:            func(msg string, args ...any) { logger.Warnf(msg, args...) },
+		IncludeDevDeps:    o.includeDevDeps,
 	}
 }
 
@@ -95,6 +97,7 @@ Examples:
 	cmd.PersistentFlags().BoolVar(&opts.refresh, "refresh", false, "bypass cache")
 	cmd.PersistentFlags().StringVarP(&opts.output, "output", "o", "", "output file (stdout if empty)")
 	cmd.PersistentFlags().StringVarP(&opts.name, "name", "n", "", "project name (for manifest parsing, overrides auto-detection)")
+	cmd.PersistentFlags().BoolVar(&opts.includeDevDeps, "dev", false, "include dev/build dependencies (Cargo.toml: dev-dependencies, build-dependencies)")
 
 	for _, lang := range languages {
 		cmd.AddCommand(langCmd(lang, &opts))

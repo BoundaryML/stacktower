@@ -499,3 +499,98 @@ func NodeIDs(nodes []*Node) []string {
 	}
 	return ids
 }
+
+// Filter creates a new DAG containing only nodes that match the predicate.
+// Edges are kept only if both endpoints match the predicate.
+//
+// Example: Filter to only local dependencies:
+//
+//	filtered := g.Filter(func(n *Node) bool {
+//	    return n.Meta["local"] == true
+//	})
+func (d *DAG) Filter(predicate func(*Node) bool) *DAG {
+	keep := make(map[string]bool)
+	for _, n := range d.nodes {
+		if predicate(n) {
+			keep[n.ID] = true
+		}
+	}
+
+	// Build new graph with kept nodes and edges
+	result := New(maps.Clone(d.meta))
+	for id := range keep {
+		n := d.nodes[id]
+		_ = result.AddNode(Node{
+			ID:       n.ID,
+			Row:      n.Row,
+			Meta:     maps.Clone(n.Meta),
+			Kind:     n.Kind,
+			MasterID: n.MasterID,
+		})
+	}
+	for _, e := range d.edges {
+		if keep[e.From] && keep[e.To] {
+			_ = result.AddEdge(Edge{From: e.From, To: e.To, Meta: maps.Clone(e.Meta)})
+		}
+	}
+
+	return result
+}
+
+// FilterWithDeps creates a new DAG containing nodes that match the predicate
+// and all nodes reachable from them (their transitive dependencies).
+// This preserves the dependency structure while narrowing the starting points.
+//
+// Example: Filter to a package and all its dependencies:
+//
+//	filtered := g.FilterWithDeps(func(n *Node) bool {
+//	    return n.ID == "my-package"
+//	})
+func (d *DAG) FilterWithDeps(predicate func(*Node) bool) *DAG {
+	// Find all nodes matching the predicate
+	roots := make(map[string]bool)
+	for _, n := range d.nodes {
+		if predicate(n) {
+			roots[n.ID] = true
+		}
+	}
+
+	// BFS to collect all reachable nodes from matching roots
+	keep := make(map[string]bool)
+	queue := make([]string, 0, len(roots))
+	for id := range roots {
+		queue = append(queue, id)
+		keep[id] = true
+	}
+
+	for len(queue) > 0 {
+		id := queue[0]
+		queue = queue[1:]
+		for _, child := range d.outgoing[id] {
+			if !keep[child] {
+				keep[child] = true
+				queue = append(queue, child)
+			}
+		}
+	}
+
+	// Build new graph with kept nodes and edges
+	result := New(maps.Clone(d.meta))
+	for id := range keep {
+		n := d.nodes[id]
+		_ = result.AddNode(Node{
+			ID:       n.ID,
+			Row:      n.Row,
+			Meta:     maps.Clone(n.Meta),
+			Kind:     n.Kind,
+			MasterID: n.MasterID,
+		})
+	}
+	for _, e := range d.edges {
+		if keep[e.From] && keep[e.To] {
+			_ = result.AddEdge(Edge{From: e.From, To: e.To, Meta: maps.Clone(e.Meta)})
+		}
+	}
+
+	return result
+}

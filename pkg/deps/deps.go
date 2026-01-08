@@ -53,6 +53,12 @@ type Options struct {
 	// fmt.Printf conventions. Logger may be called concurrently from multiple
 	// goroutines and must be safe for concurrent use.
 	Logger func(string, ...any)
+
+	// IncludeDevDeps includes development and build dependencies when parsing
+	// manifest files. By default (false), only production dependencies are included.
+	// This affects Cargo.toml (dev-dependencies, build-dependencies) and similar
+	// manifest formats in other languages.
+	IncludeDevDeps bool
 }
 
 // WithDefaults returns a copy of Options with zero values replaced by defaults.

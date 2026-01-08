@@ -34,18 +34,36 @@ func ToDOT(g *dag.DAG, opts Options) string {
 	buf.WriteString("  rankdir=TB;\n")
 	buf.WriteString("  bgcolor=\"transparent\";\n")
 	buf.WriteString("  node [shape=box, style=\"rounded,filled\", fillcolor=white, fontsize=24, margin=\"0.2,0.1\"];\n")
+	buf.WriteString("  edge [arrowhead=normal, arrowsize=1.2, color=\"#555555\"];\n")
 	buf.WriteString("  ranksep=0.5;\n")
 	buf.WriteString("  nodesep=0.3;\n")
+	buf.WriteString("  ordering=out;\n") // Stable edge ordering
 	buf.WriteString("\n")
 
-	for _, n := range g.Nodes() {
+	// Sort nodes by ID for deterministic output
+	nodes := g.Nodes()
+	slices.SortFunc(nodes, func(a, b *dag.Node) int {
+		return strings.Compare(a.ID, b.ID)
+	})
+
+	for _, n := range nodes {
 		label := fmtLabel(*n, opts.Detailed)
 		attrs := fmtAttrs(*n, label)
 		fmt.Fprintf(&buf, "  %q [%s];\n", n.ID, strings.Join(attrs, ", "))
 	}
 
 	buf.WriteString("\n")
-	for _, e := range g.Edges() {
+
+	// Sort edges for deterministic output
+	edges := g.Edges()
+	slices.SortFunc(edges, func(a, b dag.Edge) int {
+		if c := strings.Compare(a.From, b.From); c != 0 {
+			return c
+		}
+		return strings.Compare(a.To, b.To)
+	})
+
+	for _, e := range edges {
 		fmt.Fprintf(&buf, "  %q -> %q;\n", e.From, e.To)
 	}
 
@@ -70,8 +88,86 @@ func fmtAttrs(n dag.Node, label string) []string {
 	attrs := []string{fmt.Sprintf("label=%q", label)}
 	if n.IsSubdivider() {
 		attrs = append(attrs, "style=\"rounded,filled,dashed\"", "fillcolor=lightgrey", "fontcolor=black")
+	} else if n.Meta["local"] == true || n.Meta["virtual"] == true {
+		// Color local nodes by BAML tag pattern
+		tag, isTest := extractBAMLTag(n.ID)
+		color := tagColor(tag)
+		if isTest {
+			// Semi-transparent for test nodes
+			attrs = append(attrs, fmt.Sprintf("fillcolor=\"%s80\"", color)) // 50% alpha via hex
+			attrs = append(attrs, "style=\"rounded,filled,dashed\"")
+		} else {
+			attrs = append(attrs, fmt.Sprintf("fillcolor=\"%s\"", color))
+		}
 	}
 	return attrs
+}
+
+// extractBAMLTag extracts a tag from BAML node naming patterns:
+//   - *_test/*_tests → returns "test", isTest=true
+//   - baml_[tag]_[name] → returns [tag], isTest=false
+//   - baml_[name] → returns [name] as its own unique tag, isTest=false
+//   - other → returns the full ID as its tag
+func extractBAMLTag(id string) (tag string, isTest bool) {
+	// Check for test pattern first
+	if strings.HasSuffix(id, "_test") || strings.HasSuffix(id, "_tests") {
+		return "test", true
+	}
+
+	// Check for baml_ prefix
+	if strings.HasPrefix(id, "baml_") {
+		remainder := strings.TrimPrefix(id, "baml_")
+		parts := strings.SplitN(remainder, "_", 2)
+		if len(parts) == 2 {
+			// baml_[tag]_[name] → return tag
+			return parts[0], false
+		}
+		// baml_[name] → name is its own unique tag
+		return remainder, false
+	}
+
+	// Non-BAML nodes use full ID as tag
+	return id, false
+}
+
+// tagPalette is a curated set of distinct, pleasing colors for tags.
+// Colors are assigned by hashing the tag name for consistency.
+var tagPalette = []string{
+	"#7EB5E3", // Light blue
+	"#82C99A", // Mint green
+	"#F4A460", // Sandy orange
+	"#DDA0DD", // Plum
+	"#87CEEB", // Sky blue
+	"#98D8C8", // Seafoam
+	"#FFB6C1", // Light pink
+	"#FFDAB9", // Peach
+	"#B8D4E3", // Powder blue
+	"#E6D5F2", // Lavender
+	"#FFF3CD", // Cream yellow
+	"#D4EDDA", // Pale green
+	"#F8D7DA", // Rose
+	"#D1ECF1", // Ice blue
+	"#FFEEBA", // Goldenrod light
+	"#C3E6CB", // Sage
+	"#F5C6CB", // Salmon pink
+	"#BEE5EB", // Aqua
+}
+
+// tagColor returns a consistent color for a given tag by hashing.
+func tagColor(tag string) string {
+	// Special case: test nodes get grey
+	if tag == "test" {
+		return "#A0A0A0"
+	}
+	// Hash tag to pick a consistent color
+	h := 0
+	for _, c := range tag {
+		h = h*31 + int(c)
+	}
+	if h < 0 {
+		h = -h
+	}
+	return tagPalette[h%len(tagPalette)]
 }
 
 // RenderSVG renders a DOT graph to SVG using Graphviz.

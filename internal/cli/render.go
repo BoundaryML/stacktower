@@ -47,6 +47,9 @@ type renderOpts struct {
 	nebraska     bool     // show Nebraska guy maintainer ranking
 	popups       bool     // enable hover popups with metadata
 	topDown      bool     // use top-down width allocation (roots get equal width)
+	onlyLocal    bool     // filter to only local/workspace dependencies
+	include      string   // comma-separated list of package names to include
+	dependents   string   // comma-separated list of packages to show dependents of
 }
 
 // newRenderCmd creates the render command for generating visualizations.
@@ -104,6 +107,9 @@ func newRenderCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&opts.nebraska, "nebraska", false, "show Nebraska guy maintainer ranking")
 	cmd.Flags().BoolVar(&opts.popups, "popups", opts.popups, "show hover popups with metadata")
 	cmd.Flags().BoolVar(&opts.topDown, "top-down", false, "use top-down width flow (roots get equal width)")
+	cmd.Flags().BoolVar(&opts.onlyLocal, "only-local", false, "filter to only local/workspace dependencies")
+	cmd.Flags().StringVar(&opts.include, "include", "", "comma-separated list of packages to include (combined with --only-local)")
+	cmd.Flags().StringVar(&opts.dependents, "dependents", "", "show packages that directly depend on these (comma-separated)")
 
 	return cmd
 }
@@ -176,12 +182,28 @@ func runRender(ctx context.Context, input string, opts *renderOpts) error {
 	}
 	logger.Infof("Loaded graph: %d nodes, %d edges", g.NodeCount(), g.EdgeCount())
 
+	// Apply filtering if requested
+	if opts.onlyLocal || opts.include != "" || opts.dependents != "" {
+		g = applyFilter(g, opts, logger)
+		logger.Infof("Filtered graph: %d nodes, %d edges", g.NodeCount(), g.EdgeCount())
+	}
+
+	// For nodelink views, only do transitive reduction (no subdividers needed)
+	// For tower views, do full normalization
+	isNodeLinkOnly := len(opts.vizTypes) == 1 && opts.vizTypes[0] == "nodelink"
 	if opts.normalize {
-		result := dagtransform.Normalize(g)
-		logger.Infof("Normalized: %d nodes, %d edges (removed %d cycles, %d transitive edges; added %d subdividers, %d separators)",
-			g.NodeCount(), g.EdgeCount(),
-			result.CyclesRemoved, result.TransitiveEdgesRemoved,
-			result.SubdividersAdded, result.SeparatorsAdded)
+		if isNodeLinkOnly {
+			// Just remove cycles and transitive edges for cleaner nodelink
+			dagtransform.BreakCycles(g)
+			dagtransform.TransitiveReduction(g)
+			logger.Infof("Reduced graph: %d nodes, %d edges (transitive edges removed)", g.NodeCount(), g.EdgeCount())
+		} else {
+			result := dagtransform.Normalize(g)
+			logger.Infof("Normalized: %d nodes, %d edges (removed %d cycles, %d transitive edges; added %d subdividers, %d separators)",
+				g.NodeCount(), g.EdgeCount(),
+				result.CyclesRemoved, result.TransitiveEdgesRemoved,
+				result.SubdividersAdded, result.SeparatorsAdded)
+		}
 	}
 
 	if len(opts.vizTypes) == 1 && len(opts.formats) == 1 {
@@ -420,4 +442,74 @@ func buildJSONOpts(g *dag.DAG, opts *renderOpts) []sink.JSONOption {
 		result = append(result, sink.WithJSONNebraska(feature.RankNebraska(g, 5)))
 	}
 	return result
+}
+
+// applyFilter filters the graph based on --only-local, --include, and --dependents options.
+//
+// Behavior:
+//   - --only-local: keeps only local/virtual nodes and edges between them
+//   - --include=a,b: keeps only packages a, b and edges between them
+//   - --only-local --include=a,b: keeps local nodes + packages a, b
+//   - --dependents=a,b: keeps packages a, b and all packages that directly depend on them
+func applyFilter(g *dag.DAG, opts *renderOpts, logger interface{ Debugf(string, ...any) }) *dag.DAG {
+	// Build include set from comma-separated list
+	includeSet := make(map[string]bool)
+	if opts.include != "" {
+		for _, name := range strings.Split(opts.include, ",") {
+			name = strings.TrimSpace(name)
+			if name != "" {
+				includeSet[name] = true
+			}
+		}
+	}
+
+	// Build dependents set - packages whose direct dependents we want to show
+	dependentsSet := make(map[string]bool)
+	if opts.dependents != "" {
+		for _, name := range strings.Split(opts.dependents, ",") {
+			name = strings.TrimSpace(name)
+			if name != "" {
+				dependentsSet[name] = true
+			}
+		}
+	}
+
+	// If --dependents is set, find all direct dependents
+	dependentNodes := make(map[string]bool)
+	if len(dependentsSet) > 0 {
+		for _, e := range g.Edges() {
+			// If this edge points TO a package we care about, include the FROM node
+			if dependentsSet[e.To] {
+				dependentNodes[e.From] = true
+				logger.Debugf("Including %s (depends on %s)", e.From, e.To)
+			}
+		}
+		// Also include the target packages themselves
+		for pkg := range dependentsSet {
+			dependentNodes[pkg] = true
+		}
+	}
+
+	return g.Filter(func(n *dag.Node) bool {
+		// Include if it's a dependent of a --dependents target
+		if dependentNodes[n.ID] {
+			return true
+		}
+
+		// Include explicitly listed packages
+		if includeSet[n.ID] {
+			logger.Debugf("Including %s (explicit)", n.ID)
+			return true
+		}
+
+		// Include local packages if --only-local is set
+		if opts.onlyLocal {
+			if n.Meta["local"] == true || n.Meta["virtual"] == true {
+				logger.Debugf("Including %s (local/virtual)", n.ID)
+				return true
+			}
+		}
+
+		return false
+	})
 }

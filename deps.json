@@ -1,0 +1,220 @@
+{
+  "nodes": [
+    {
+      "id": "anstyle",
+      "meta": {
+        "description": "ANSI text styling",
+        "downloads": 323821315,
+        "version": "1.0.13"
+      }
+    },
+    {
+      "id": "anyhow",
+      "meta": {
+        "description": "Flexible concrete Error type built on std::error::Error",
+        "downloads": 501938206,
+        "version": "1.0.100"
+      }
+    },
+    {
+      "id": "baml_cli",
+      "meta": {
+        "version": "0.0.0",
+        "virtual": true
+      }
+    },
+    {
+      "id": "baml_lsp"
+    },
+    {
+      "id": "bitflags",
+      "meta": {
+        "description": "A macro to generate structures which behave like bitflags.\n",
+        "downloads": 956526669,
+        "version": "2.10.0"
+      }
+    },
+    {
+      "id": "cfg-if",
+      "meta": {
+        "description": "A macro to ergonomically define an item depending on a large number of #[cfg]\nparameters. Structured like an if-else chain, the first matching branch is the\nitem that gets emitted.\n",
+        "downloads": 769115359,
+        "version": "1.0.4"
+      }
+    },
+    {
+      "id": "clap",
+      "meta": {
+        "description": "A simple to use, efficient, and full-featured Command Line Argument Parser",
+        "downloads": 618858036,
+        "version": "4.5.54"
+      }
+    },
+    {
+      "id": "clap-cargo",
+      "meta": {
+        "description": "Re-usable CLI flags for `cargo` plugins",
+        "downloads": 6472818,
+        "version": "0.18.3"
+      }
+    },
+    {
+      "id": "clap_builder",
+      "meta": {
+        "description": "A simple to use, efficient, and full-featured Command Line Argument Parser",
+        "downloads": 331409768,
+        "version": "4.5.54"
+      }
+    },
+    {
+      "id": "clap_lex",
+      "meta": {
+        "description": "Minimal, flexible command line parser",
+        "downloads": 424903982,
+        "version": "0.7.6"
+      }
+    },
+    {
+      "id": "colored",
+      "meta": {
+        "description": "The most simple way to add colors in your terminal",
+        "downloads": 119490323,
+        "version": "3.0.0"
+      }
+    },
+    {
+      "id": "ctrlc",
+      "meta": {
+        "description": "Easy Ctrl-C handler for Rust projects",
+        "downloads": 74813033,
+        "version": "3.5.1"
+      }
+    },
+    {
+      "id": "dispatch2",
+      "meta": {
+        "description": "Bindings and wrappers for Apple's Grand Central Dispatch (GCD)",
+        "downloads": 7298479,
+        "version": "0.3.0"
+      }
+    },
+    {
+      "id": "libc",
+      "meta": {
+        "description": "Raw FFI bindings to platform libraries like libc.",
+        "downloads": 858873260,
+        "version": "1.0.0-alpha.2"
+      }
+    },
+    {
+      "id": "nix",
+      "meta": {
+        "description": "Rust friendly bindings to *nix APIs",
+        "downloads": 404650706,
+        "version": "0.30.1"
+      }
+    },
+    {
+      "id": "windows-link",
+      "meta": {
+        "description": "Linking for Windows",
+        "downloads": 90110515,
+        "version": "0.2.1"
+      }
+    },
+    {
+      "id": "windows-sys",
+      "meta": {
+        "description": "Rust for Windows",
+        "downloads": 596948462,
+        "version": "0.61.2"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "clap-cargo",
+      "to": "anstyle"
+    },
+    {
+      "from": "baml_cli",
+      "to": "clap-cargo"
+    },
+    {
+      "from": "colored",
+      "to": "windows-sys"
+    },
+    {
+      "from": "windows-sys",
+      "to": "windows-link"
+    },
+    {
+      "from": "baml_cli",
+      "to": "colored"
+    },
+    {
+      "from": "ctrlc",
+      "to": "dispatch2"
+    },
+    {
+      "from": "ctrlc",
+      "to": "nix"
+    },
+    {
+      "from": "ctrlc",
+      "to": "windows-sys"
+    },
+    {
+      "from": "windows-sys",
+      "to": "windows-link"
+    },
+    {
+      "from": "dispatch2",
+      "to": "bitflags"
+    },
+    {
+      "from": "nix",
+      "to": "bitflags"
+    },
+    {
+      "from": "nix",
+      "to": "cfg-if"
+    },
+    {
+      "from": "nix",
+      "to": "libc"
+    },
+    {
+      "from": "baml_cli",
+      "to": "ctrlc"
+    },
+    {
+      "from": "baml_cli",
+      "to": "anyhow"
+    },
+    {
+      "from": "baml_cli",
+      "to": "baml_lsp"
+    },
+    {
+      "from": "baml_cli",
+      "to": "cfg-if"
+    },
+    {
+      "from": "clap",
+      "to": "clap_builder"
+    },
+    {
+      "from": "clap_builder",
+      "to": "anstyle"
+    },
+    {
+      "from": "clap_builder",
+      "to": "clap_lex"
+    },
+    {
+      "from": "baml_cli",
+      "to": "clap"
+    }
+  ]
+}

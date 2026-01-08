@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/matzehuels/stacktower/pkg/dag"
 	"github.com/matzehuels/stacktower/pkg/render/tower/feature"
@@ -125,6 +126,12 @@ func renderContent(buf *bytes.Buffer, r *svgRenderer, blocks []styles.Block, edg
 func shouldSkipText(g *dag.DAG, id string) bool {
 	if g == nil {
 		return false
+	}
+	// Skip text for position-suffixed subdivider blocks (e.g., "lib@100")
+	// These are created when subdividers are at different horizontal positions
+	// than their master node. The master block will show the label.
+	if strings.Contains(id, "@") {
+		return true
 	}
 	n, ok := g.Node(id)
 	return ok && n.IsAuxiliary()
