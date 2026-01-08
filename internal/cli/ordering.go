@@ -115,3 +115,9 @@ func (o *optimalOrderer) OrderRows(g *dag.DAG) map[int][]string {
 	}
 	return result
 }
+
+// newBarycentric creates a barycentric orderer for fast heuristic crossing minimization.
+// This is faster than optimal search but may not find the minimum crossing solution.
+func newBarycentric() ordering.Orderer {
+	return ordering.Barycentric{}
+}

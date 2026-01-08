@@ -16,11 +16,23 @@ import (
 	"github.com/matzehuels/stacktower/pkg/render"
 )
 
+// Orderer computes optimal node ordering within rows to minimize edge crossings.
+// This interface matches the tower/ordering.Orderer interface.
+type Orderer interface {
+	OrderRows(g *dag.DAG) map[int][]string
+}
+
 // Options configures node-link diagram rendering.
 type Options struct {
 	// Detailed includes row numbers and metadata in node labels.
 	// When false, only the node ID is shown.
 	Detailed bool
+
+	// Orderer specifies an algorithm to compute optimal node ordering within rows
+	// to minimize edge crossings. If nil, uses Graphviz's default ordering.
+	// Use ordering.Barycentric{} for fast heuristic or ordering.OptimalSearch{}
+	// for exact solution.
+	Orderer Orderer
 }
 
 // ToDOT converts a DAG to Graphviz DOT format for node-link visualization.
@@ -28,6 +40,9 @@ type Options struct {
 //
 // Subdivider nodes (created by [dag/transform.Subdivide]) are rendered with dashed
 // outlines and grey fill to distinguish them from regular nodes.
+//
+// When opts.Orderer is provided, nodes are grouped into rank subgraphs and ordered
+// using the specified algorithm to minimize edge crossings.
 func ToDOT(g *dag.DAG, opts Options) string {
 	var buf bytes.Buffer
 	buf.WriteString("digraph G {\n")
@@ -37,19 +52,21 @@ func ToDOT(g *dag.DAG, opts Options) string {
 	buf.WriteString("  edge [arrowhead=normal, arrowsize=1.2, color=\"#555555\"];\n")
 	buf.WriteString("  ranksep=0.5;\n")
 	buf.WriteString("  nodesep=0.3;\n")
-	buf.WriteString("  ordering=out;\n") // Stable edge ordering
+
+	// Use ordering=in when we have computed ordering, so Graphviz respects our node order
+	if opts.Orderer != nil {
+		buf.WriteString("  ordering=in;\n")
+	} else {
+		buf.WriteString("  ordering=out;\n")
+	}
 	buf.WriteString("\n")
 
-	// Sort nodes by ID for deterministic output
-	nodes := g.Nodes()
-	slices.SortFunc(nodes, func(a, b *dag.Node) int {
-		return strings.Compare(a.ID, b.ID)
-	})
-
-	for _, n := range nodes {
-		label := fmtLabel(*n, opts.Detailed)
-		attrs := fmtAttrs(*n, label)
-		fmt.Fprintf(&buf, "  %q [%s];\n", n.ID, strings.Join(attrs, ", "))
+	if opts.Orderer != nil {
+		// Use computed ordering with rank subgraphs for crossing minimization
+		writeOrderedNodes(&buf, g, opts)
+	} else {
+		// Default: sort by ID for deterministic output
+		writeDefaultNodes(&buf, g, opts)
 	}
 
 	buf.WriteString("\n")
@@ -69,6 +86,61 @@ func ToDOT(g *dag.DAG, opts Options) string {
 
 	buf.WriteString("}\n")
 	return buf.String()
+}
+
+// writeDefaultNodes writes nodes sorted alphabetically by ID.
+func writeDefaultNodes(buf *bytes.Buffer, g *dag.DAG, opts Options) {
+	nodes := g.Nodes()
+	slices.SortFunc(nodes, func(a, b *dag.Node) int {
+		return strings.Compare(a.ID, b.ID)
+	})
+
+	for _, n := range nodes {
+		label := fmtLabel(*n, opts.Detailed)
+		attrs := fmtAttrs(*n, label)
+		fmt.Fprintf(buf, "  %q [%s];\n", n.ID, strings.Join(attrs, ", "))
+	}
+}
+
+// writeOrderedNodes writes nodes grouped by row with computed ordering.
+// Uses rank=same subgraphs to enforce row structure and outputs nodes
+// in the computed order within each row to minimize crossings.
+func writeOrderedNodes(buf *bytes.Buffer, g *dag.DAG, opts Options) {
+	// Compute optimal ordering
+	ordering := opts.Orderer.OrderRows(g)
+
+	// Build a node lookup for attributes
+	nodeMap := make(map[string]*dag.Node)
+	for _, n := range g.Nodes() {
+		nodeMap[n.ID] = n
+	}
+
+	// Get rows in order (top to bottom)
+	rows := g.RowIDs()
+
+	for _, row := range rows {
+		nodeIDs := ordering[row]
+		if len(nodeIDs) == 0 {
+			continue
+		}
+
+		// Create a rank=same subgraph to enforce all nodes in this row at the same level
+		fmt.Fprintf(buf, "  subgraph row_%d {\n", row)
+		buf.WriteString("    rank=same;\n")
+
+		// Output nodes in the computed order
+		for _, id := range nodeIDs {
+			n := nodeMap[id]
+			if n == nil {
+				continue
+			}
+			label := fmtLabel(*n, opts.Detailed)
+			attrs := fmtAttrs(*n, label)
+			fmt.Fprintf(buf, "    %q [%s];\n", n.ID, strings.Join(attrs, ", "))
+		}
+
+		buf.WriteString("  }\n")
+	}
 }
 
 func fmtLabel(n dag.Node, detailed bool) string {

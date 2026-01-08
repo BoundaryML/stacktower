@@ -196,7 +196,10 @@ func runRender(ctx context.Context, input string, opts *renderOpts) error {
 			// Just remove cycles and transitive edges for cleaner nodelink
 			dagtransform.BreakCycles(g)
 			dagtransform.TransitiveReduction(g)
-			logger.Infof("Reduced graph: %d nodes, %d edges (transitive edges removed)", g.NodeCount(), g.EdgeCount())
+			// Assign layers for proper row structure (needed for crossing minimization)
+			dagtransform.AssignLayers(g)
+			logger.Infof("Reduced graph: %d nodes, %d edges, %d layers (transitive edges removed)",
+				g.NodeCount(), g.EdgeCount(), g.RowCount())
 		} else {
 			result := dagtransform.Normalize(g)
 			logger.Infof("Normalized: %d nodes, %d edges (removed %d cycles, %d transitive edges; added %d subdividers, %d separators)",
@@ -315,7 +318,26 @@ func renderGraph(ctx context.Context, g *dag.DAG, vizType, format string, opts *
 func renderNodeLink(ctx context.Context, g *dag.DAG, format string, opts *renderOpts) ([]byte, error) {
 	logger := loggerFromContext(ctx)
 	logger.Info("Generating node-link diagram")
-	dot := nodelink.ToDOT(g, nodelink.Options{Detailed: opts.detailed})
+
+	// Build nodelink options with ordering for crossing minimization
+	nlOpts := nodelink.Options{Detailed: opts.detailed}
+
+	// Use the same ordering algorithm as tower renderer for consistency
+	algo := opts.ordering
+	if algo == "" {
+		algo = "optimal" // default to optimal for best crossing minimization
+	}
+
+	switch algo {
+	case "barycentric":
+		logger.Debug("Using barycentric ordering for nodelink")
+		nlOpts.Orderer = newBarycentric()
+	case "optimal":
+		logger.Debugf("Using optimal ordering with %ds timeout for nodelink", opts.orderTimeout)
+		nlOpts.Orderer = newOptimalOrderer(ctx, opts.orderTimeout)
+	}
+
+	dot := nodelink.ToDOT(g, nlOpts)
 
 	switch format {
 	case "svg":
